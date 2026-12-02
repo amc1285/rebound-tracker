@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#14213d">
 <title>MN Rebound Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <style>
 :root{
   --bg:#0f1626; --panel:#18223a; --panel2:#202c49; --line:#2e3b5c;
@@ -299,7 +300,7 @@ function reports(){
   html += statsTable(events, ui.reportScope, ui.reportType);
   if(!season){
     html += `<h2>Rebound log</h2><div class="card list log" style="padding:0">${g.events.length? g.events.slice().reverse().map((e,i)=>`<div class="item"><span><span class="tag ${e.type}">${e.type}REB</span> <b>${e.q}</b></span><span class="muted" style="text-align:right">${e.players.filter(p=>p.g).map(p=>`#${p.n} ${GRADES[p.g]}`).join(" · ")||"no grades"}</span></div>`).join("") : `<div class="item muted">None yet</div>`}</div>`;
-    html += `<div class="actions"><button class="btn block" id="csv">Download CSV</button></div>`;
+    html += `<div class="actions2" style="margin-top:16px"><button class="btn primary" id="xlsx">Download Excel</button><button class="btn" id="csv">Download CSV</button></div>`;
   }
   return html;
 }
@@ -373,6 +374,7 @@ const bind = {
   reports(){
     document.querySelectorAll("#scope button").forEach(b=>b.onclick=()=>{ui.reportScope=b.dataset.s; render();});
     document.querySelectorAll("#rtype button").forEach(b=>b.onclick=()=>{ui.reportType=b.dataset.t; render();});
+    $("#xlsx") && ($("#xlsx").onclick = ()=> downloadXLSX(S.games.find(x=>x.id===ui.reportGameId)));
     $("#csv") && ($("#csv").onclick = ()=> downloadCSV(S.games.filter(x=>x.id===ui.reportGameId)));
   },
   games(){
@@ -409,6 +411,41 @@ document.addEventListener("click", e=>{
   }
   if(b.dataset.report) go("reports",{reportGameId:b.dataset.report, reportScope:"game", reportType:"all", from:ui.screen});
 });
+
+function downloadXLSX(g){
+  if(typeof XLSX==="undefined") return toast("Excel export needs an internet connection — try again online");
+  const hasOT = g.events.some(e=>e.q==="OT");
+  const tabs = [["Q1","Q1"],["Q2","Q2"],["Q3","Q3"],["Q4","Q4"]];
+  if(hasOT) tabs.push(["OT","OT"]);
+  tabs.push(["H1","1st Half"],["H2", hasOT?"2nd Half (incl OT)":"2nd Half"],["game","Full Game"]);
+  const head = ["#","Player","Chances","Box Out","Out of Position","Walk Away","Ungraded","Box Out %","Off Chances","Off Box Outs","Def Chances","Def Box Outs"];
+  const wb = XLSX.utils.book_new();
+  for(const [scope,name] of tabs){
+    const all = compute(g.events, scope, "all"), off = compute(g.events, scope, "O"), def = compute(g.events, scope, "D");
+    const find = (res,r)=> res.rows.find(x=>x.n===r.n && x.name===r.name) || {ch:0,box:0};
+    const pv = r => { const gr=r.box+r.oop+r.walk; return gr ? r.box/gr : ""; };
+    const aoa = [
+      [`${g.team} vs ${g.opp||"Opponent"} — ${name}`],
+      [`Date: ${g.date}`],
+      [`Rebounds: ${all.team.reb}`, `Offensive: ${all.team.O}`, `Defensive: ${all.team.D}`],
+      [],
+      head
+    ];
+    for(const r of all.rows){ const o=find(off,r), d=find(def,r);
+      aoa.push([r.n, r.name, r.ch, r.box, r.oop, r.walk, r.none, pv(r), o.ch, o.box, d.ch, d.box]); }
+    const t = all.team;
+    aoa.push(["","Team Totals", t.ch, t.box, t.oop, t.walk, t.none, pv(t), off.team.ch, off.team.box, def.team.ch, def.team.box]);
+    if(!all.team.reb) aoa.push([],["No rebounds recorded for this period."]);
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const first = 5, last = 5 + all.rows.length; // 0-based data rows incl. totals
+    for(let R=first; R<=last; R++){ const c = ws[XLSX.utils.encode_cell({r:R,c:7})]; if(c && c.t==="n") c.z = "0%"; }
+    ws["!cols"] = [{wch:5},{wch:22},{wch:9},{wch:9},{wch:15},{wch:11},{wch:10},{wch:10},{wch:12},{wch:13},{wch:12},{wch:13}];
+    ws["!merges"] = [{s:{r:0,c:0},e:{r:0,c:7}}];
+    XLSX.utils.book_append_sheet(wb, ws, name.slice(0,31));
+  }
+  const fname = `rebounds_${g.team}_${g.opp||"game"}_${g.date}.xlsx`.replace(/[^\w.\-]+/g,"_");
+  XLSX.writeFile(wb, fname);
+}
 
 function downloadCSV(games){
   const rows = [["Date","Team","Opponent","Quarter","Half","Rebound","Rebound #","Player #","Player","Grade"]];
