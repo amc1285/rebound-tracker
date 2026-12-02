@@ -89,6 +89,16 @@ textarea{min-height:220px;font-family:ui-monospace,Menlo,monospace;font-size:14p
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
 .toast.show{opacity:1}
 .hidden{display:none!important}
+.pos-tag{display:inline-block;font-size:11px;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 5px;margin-left:2px;vertical-align:1px}
+.pl .pos{display:inline-block;margin-top:3px;font-weight:700;border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.pl.on .pos{border-color:var(--accent);color:var(--accent)}
+.rp{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.rp:last-child{border-bottom:0}
+.rp .n{font-size:20px;font-weight:800;min-width:40px;text-align:center}
+.rp .who{flex:1;min-width:0}
+.rp .who div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.form3{display:grid;grid-template-columns:90px 1fr 110px;gap:8px}
+@media(max-width:420px){.form3{grid-template-columns:1fr 1fr}.form3 .full3{grid-column:1/-1;order:3}}
 </style>
 </head>
 <body>
@@ -102,7 +112,7 @@ const DEFAULT_ROSTERS = {
     [1,"Trelly Akins","F"],[2,"Jaden Albert","G"],[3,"Carson Coffman","G/F"],[4,"Austin Sanny","G"],
     [5,"Kyle Simpson","G"],[10,"Justin Carter","G"],[11,"Aiden Smith","F"],[12,"Avery Tyler Jr.","G"],
     [13,"Kelvis Kekesi","F"],[15,"Carter Billerbeck","G/F"],[20,"Alex Hamiliton","G"],[23,"DJ Curry","G/F"],
-    [32,"Ryan Dyas","P"],[33,"Jack Chambers","F"]
+    [32,"Ryan Dyas","C"],[33,"Jack Chambers","F"]
   ],
   "JV": [
     [2,"Diamond Duckings","G"],[4,"AJ Tanner","G"],[10,"TJ Shannon","G"],[11,"Avery Tyler Jr.","G"],
@@ -124,14 +134,27 @@ const GRADES = {box:"Box Out", oop:"Out of Pos", walk:"Walk Away"};
 let S = load();
 let ui = {screen:"home", pick:[], quarter:"Q1", grades:{}, rebType:null, reportScope:"game", reportType:"all", reportGameId:null, after:null, rosterTeam:null};
 
+const POSITIONS = ["G","F","C","G/F","F/C","G/C"];
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function load(){
-  try{
-    const raw = localStorage.getItem(KEY);
-    if(raw){ const s = JSON.parse(raw); if(s && s.rosters) return s; }
-  }catch(e){}
-  const rosters = {};
-  for(const t in DEFAULT_ROSTERS) rosters[t] = DEFAULT_ROSTERS[t].map(([n,name,pos])=>({n,name,pos}));
-  return {rosters, games:[], currentGameId:null};
+  let s = null;
+  try{ const raw = localStorage.getItem(KEY); if(raw){ const x = JSON.parse(raw); if(x && x.rosters) s = x; } }catch(e){}
+  if(!s){
+    const rosters = {};
+    for(const t in DEFAULT_ROSTERS) rosters[t] = DEFAULT_ROSTERS[t].map(([n,name,pos])=>({n,name,pos}));
+    s = {rosters, games:[], currentGameId:null};
+  }
+  // Migrate: every roster player gets a permanent id; lineups become player snapshots
+  for(const t in s.rosters) for(const p of s.rosters[t]){ if(!p.id) p.id = uid(); if(p.pos==="P") p.pos="C"; }
+  for(const g of s.games){
+    g.lineup = (g.lineup||[]).map(k=>{
+      if(typeof k!=="string") return k;
+      const [n,...rest] = k.split("|"), name = rest.join("|");
+      const m = (s.rosters[g.team]||[]).find(p=>p.n==n && p.name===name);
+      return m ? {id:m.id,n:m.n,name:m.name,pos:m.pos} : {id:"old-"+k, n:+n, name, pos:""};
+    });
+  }
+  return s;
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast("Could not save on this device"); } }
 
@@ -140,7 +163,11 @@ const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),1600); }
 function game(){ return S.games.find(g=>g.id===S.currentGameId) || null; }
 function roster(g){ return (S.rosters[g.team]||[]).slice().sort((a,b)=>a.n-b.n); }
-function pkey(p){ return p.n+"|"+p.name; }
+function snap(p){ return {id:p.id, n:p.n, name:p.name, pos:p.pos||""}; }
+function findPlayer(id){ for(const t in S.rosters){ const p = S.rosters[t].find(x=>x.id===id); if(p) return p; } return null; }
+// Current roster info if the player still exists, otherwise the snapshot saved with the stats
+function live(p){ const c = p.id && findPlayer(p.id); return c ? {id:c.id, n:c.n, name:c.name, pos:c.pos||""} : {id:p.id, n:p.n, name:p.name, pos:p.pos||""}; }
+function lastName(name){ return name.split(" ").filter(w=>!/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w)).slice(-1)[0]||name; }
 function go(screen, extra){ Object.assign(ui, extra||{}, {screen}); render(); window.scrollTo(0,0); }
 
 /* ===== Stats ===== */
@@ -158,8 +185,8 @@ function compute(events, scope, type){
     if(type!=="all" && e.type!==type) continue;
     team.reb++; team[e.type]++;
     for(const p of e.players){
-      const k = p.n+"|"+p.name;
-      const r = by[k] || (by[k] = {n:p.n, name:p.name, ch:0, box:0, oop:0, walk:0, none:0});
+      const k = p.id || (p.n+"|"+p.name);
+      const r = by[k] || (by[k] = {...live(p), key:k, ch:0, box:0, oop:0, walk:0, none:0});
       r.ch++; team.ch++;
       const g = p.g || "none";
       r[g]++; team[g]++;
@@ -180,7 +207,7 @@ function statsTable(events, scope, type){
     <div class="kpi"><div class="v" style="color:var(--off)">${team.O}</div><div class="l">Off</div></div>
     <div class="kpi"><div class="v" style="color:var(--def)">${team.D}</div><div class="l">Def</div></div>
     <div class="kpi"><div class="v">${pctCell(team)}</div><div class="l">Box-out %</div></div></div>`;
-  const body = rows.map(r=>`<tr><td><b>#${r.n}</b> <span class="full">${esc(r.name)}</span><span class="short">${esc(shortName(r.name))}</span></td><td>${r.ch}</td><td>${r.box}</td><td>${r.oop}</td><td>${r.walk}</td><td>${pctCell(r)}</td></tr>`).join("");
+  const body = rows.map(r=>`<tr><td><b>#${r.n}</b> <span class="full">${esc(r.name)}</span><span class="short">${esc(shortName(r.name))}</span>${r.pos?` <span class="pos-tag">${esc(r.pos)}</span>`:""}</td><td>${r.ch}</td><td>${r.box}</td><td>${r.oop}</td><td>${r.walk}</td><td>${pctCell(r)}</td></tr>`).join("");
   return kp + `<div class="tbl"><table>
     <thead><tr><th>Player</th><th>Ch</th><th>Box</th><th>OOP</th><th>Walk</th><th>Box %</th></tr></thead>
     <tbody>${body}<tr class="tot"><td>Team</td><td>${team.ch}</td><td>${team.box}</td><td>${team.oop}</td><td>${team.walk}</td><td>${pctCell(team)}</td></tr></tbody>
@@ -207,9 +234,9 @@ function home(){
   (g ? `<div class="card"><div class="muted" style="font-size:13px">Game in progress</div><div style="font-size:17px;font-weight:700;margin:4px 0 12px">${esc(gameLabel(g))}</div>
       <div class="row"><button class="btn primary" id="resume">Resume tracking</button><button class="btn" data-report="${g.id}">Game report</button></div></div>` : "") +
   `<div class="actions">
-    <button class="btn ${g?"":"primary"} block" data-go="newgame">+ New game</button>
+    <button class="btn ${g?"":"primary"} block" data-go="newgame" style="padding:18px">+ New game</button>
+    <button class="btn block" data-go="roster" style="padding:18px">Manage Roster <span class="muted" style="font-weight:500;font-size:13px">· add, edit or remove players</span></button>
     <button class="btn block" data-go="games">Past games & season stats</button>
-    <button class="btn block" data-go="roster">Roster</button>
   </div>`;
 }
 
@@ -229,12 +256,13 @@ function lineup(g){
   return hdr(ui.after==="sub" ? "Sub / Timeout" : "Select quarter & lineup", gameLabel(g), "home") +
   `<h2>Quarter</h2><div class="seg" id="qseg">${QUARTERS.map(q=>`<button data-q="${q}" class="${ui.quarter===q?"on":""}">${q}</button>`).join("")}</div>
    <h2>${esc(g.team)} players on the floor <span class="muted">(${n}/5)</span></h2>
-   <div class="grid">${r.map(p=>`<button class="pl ${ui.pick.includes(pkey(p))?"on":""}" data-p="${esc(pkey(p))}"><span class="num">${p.n}</span><span><div class="nm">${esc(p.name)}</div><div class="pos">${esc(p.pos||"")}</div></span></button>`).join("")}</div>
+   <div class="grid">${r.map(p=>`<button class="pl ${ui.pick.includes(p.id)?"on":""}" data-p="${esc(p.id)}"><span class="num">${p.n}</span><span><div class="nm">${esc(p.name)}</div>${p.pos?`<div class="pos">${esc(p.pos)}</div>`:""}</span></button>`).join("")}</div>
+   ${r.length<5?`<p class="muted">This roster has fewer than 5 players. <button class="btn small" data-go="roster">Manage Roster</button></p>`:""}
    <div class="actions"><button class="btn primary block" id="go" ${n===5?"":"disabled"}>${n===5?"Start tracking →":`Select ${5-n} more`}</button></div>`;
 }
 
 function floorChips(g){
-  return `<div class="floor">${g.lineup.map(k=>{const [n,name]=k.split("|");return `<span class="chip"><b>#${n}</b> ${esc(name.split(" ").filter(w=>!/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w)).slice(-1)[0])}</span>`}).join("")}</div>`;
+  return `<div class="floor">${g.lineup.map(x=>{const p=live(x);return `<span class="chip"><b>#${p.n}</b> ${esc(lastName(p.name))}${p.pos?` <span class="muted">${esc(p.pos)}</span>`:""}</span>`}).join("")}</div>`;
 }
 
 function rebound(g){
@@ -260,9 +288,9 @@ function rebound(g){
 function grade(g){
   const t = ui.rebType;
   return `<div class="status"><span class="chip" style="font-size:15px">${g.quarter}</span><span class="tag ${t}">${t==="O"?"OFFENSIVE":"DEFENSIVE"} REBOUND</span><button class="btn small ghost" id="cancel">Cancel</button></div>
-  <div class="grade">${g.lineup.map(k=>{const [n,name]=k.split("|");const cur=ui.grades[k];
-    return `<div class="gp"><div class="top"><b>#${n}</b><span>${esc(name)}</span></div>
-      <div class="opts">${Object.entries(GRADES).map(([v,l])=>`<button class="opt ${v} ${cur===v?"on":""}" data-k="${esc(k)}" data-v="${v}">${l}</button>`).join("")}</div></div>`;}).join("")}
+  <div class="grade">${g.lineup.map(x=>{const p=live(x);const cur=ui.grades[p.id];
+    return `<div class="gp"><div class="top"><b>#${p.n}</b><span>${esc(p.name)}</span>${p.pos?`<span class="pos-tag">${esc(p.pos)}</span>`:""}</div>
+      <div class="opts">${Object.entries(GRADES).map(([v,l])=>`<button class="opt ${v} ${cur===v?"on":""}" data-k="${esc(p.id)}" data-v="${v}">${l}</button>`).join("")}</div></div>`;}).join("")}
   </div>
   <div class="actions">
     <button class="btn primary block" id="next" style="padding:16px">Save → Next rebound</button>
@@ -299,7 +327,7 @@ function reports(){
   html += `<div class="seg" id="rtype" style="margin-top:8px">${[["all","All"],["D","Defensive"],["O","Offensive"]].map(([v,l])=>`<button data-t="${v}" class="${ui.reportType===v?"on":""}">${l}</button>`).join("")}</div>`;
   html += statsTable(events, ui.reportScope, ui.reportType);
   if(!season){
-    html += `<h2>Rebound log</h2><div class="card list log" style="padding:0">${g.events.length? g.events.slice().reverse().map((e,i)=>`<div class="item"><span><span class="tag ${e.type}">${e.type}REB</span> <b>${e.q}</b></span><span class="muted" style="text-align:right">${e.players.filter(p=>p.g).map(p=>`#${p.n} ${GRADES[p.g]}`).join(" · ")||"no grades"}</span></div>`).join("") : `<div class="item muted">None yet</div>`}</div>`;
+    html += `<h2>Rebound log</h2><div class="card list log" style="padding:0">${g.events.length? g.events.slice().reverse().map((e,i)=>`<div class="item"><span><span class="tag ${e.type}">${e.type}REB</span> <b>${e.q}</b></span><span class="muted" style="text-align:right">${e.players.filter(p=>p.g).map(p=>`#${live(p).n} ${GRADES[p.g]}`).join(" · ")||"no grades"}</span></div>`).join("") : `<div class="item muted">None yet</div>`}</div>`;
     html += `<div class="actions2" style="margin-top:16px"><button class="btn primary" id="xlsx">Download Excel</button><button class="btn" id="csv">Download CSV</button></div>`;
   }
   return html;
@@ -313,22 +341,42 @@ function gamesScreen(){
   ${S.games.length?`<div class="actions"><button class="btn block" id="csvall">Download all games (CSV)</button></div>`:""}`;
 }
 
+function posOptions(cur){
+  const list = POSITIONS.includes(cur)||!cur ? POSITIONS : POSITIONS.concat(cur);
+  return `<option value="">–</option>` + list.map(x=>`<option ${x===cur?"selected":""}>${esc(x)}</option>`).join("");
+}
+function playerForm(p){
+  return `<div class="card" id="pform" style="margin:10px 0;border-color:var(--accent)">
+    <div style="font-weight:700;margin-bottom:8px">${p?`Edit #${p.n} ${esc(p.name)}`:`Add player to ${esc(ui.rosterTeam)}`}</div>
+    <div class="form3">
+      <div><label class="f">Number</label><input id="fnum" type="number" inputmode="numeric" min="0" max="99" value="${p?p.n:""}"></div>
+      <div class="full3"><label class="f">Name</label><input id="fname" autocomplete="off" value="${p?esc(p.name):""}"></div>
+      <div><label class="f">Position</label><select id="fpos">${posOptions(p?p.pos:"")}</select></div>
+    </div>
+    <div class="actions2" style="margin-top:12px"><button class="btn primary" id="fsave">${p?"Save changes":"Add player"}</button><button class="btn" id="fcancel">Cancel</button></div>
+  </div>`;
+}
 function rosterScreen(){
   const teams = Object.keys(S.rosters);
   const t = ui.rosterTeam && S.rosters[ui.rosterTeam] ? ui.rosterTeam : teams[0];
   ui.rosterTeam = t;
-  const text = (S.rosters[t]||[]).slice().sort((a,b)=>a.n-b.n).map(p=>`${p.n}, ${p.name}, ${p.pos||""}`).join("\n");
-  return hdr("Roster","One player per line: number, name, position","home") +
+  const list = (S.rosters[t]||[]).slice().sort((a,b)=>a.n-b.n);
+  const editing = ui.editId && ui.editId!=="new" ? list.find(p=>p.id===ui.editId) : null;
+  return hdr("Manage Roster", `${list.length} players on ${t}`, "home") +
   `<div class="seg" id="rteam">${teams.map(x=>`<button data-rt="${esc(x)}" class="${x===t?"on":""}">${esc(x)}</button>`).join("")}</div>
-   <label class="f">${esc(t)} roster</label><textarea id="rtext">${esc(text)}</textarea>
-   <div class="actions"><button class="btn primary block" id="rsave">Save ${esc(t)} roster</button>
-   <div class="actions2"><button class="btn" id="raddteam">+ Add team</button><button class="btn danger" id="rdelteam">Delete team</button></div></div>`;
+   ${ui.editId==="new" ? playerForm(null) : `<div class="actions"><button class="btn primary block" id="padd">+ Add player</button></div>`}
+   <div class="card list" style="padding:0;margin-top:12px">${list.length ? list.map(p=> ui.editId===p.id ? `<div style="padding:0 8px">${playerForm(editing)}</div>` :
+     `<div class="rp"><span class="n">${p.n}</span><div class="who"><div style="font-weight:600">${esc(p.name)}</div><div class="muted" style="font-size:13px">${esc(p.pos||"No position")}</div></div>
+      <button class="btn small" data-edit="${esc(p.id)}">Edit</button><button class="btn small danger" data-rm="${esc(p.id)}">Remove</button></div>`).join("")
+     : `<div class="rp muted">No players yet. Tap “Add player”.</div>`}</div>
+   <p class="muted" style="font-size:12px">Removing a player takes them off this roster only. Their stats in past games are kept.</p>
+   <div class="actions2" style="margin-top:6px"><button class="btn" id="raddteam">+ Add team</button><button class="btn danger" id="rdelteam">Delete team</button></div>`;
 }
 
 /* ===== Event binding ===== */
 const bind = {
   home(g){
-    $("#resume") && ($("#resume").onclick = ()=> go(g.lineup?.length===5 ? "rebound" : "lineup", {pick:g.lineup||[], quarter:g.quarter||"Q1"}));
+    $("#resume") && ($("#resume").onclick = ()=> go(g.lineup?.length===5 ? "rebound" : "lineup", {pick:(g.lineup||[]).map(x=>x.id), quarter:g.quarter||"Q1"}));
   },
   newgame(){
     document.querySelectorAll("[data-team]").forEach(b=>b.onclick = ()=>{
@@ -340,15 +388,16 @@ const bind = {
   lineup(g){
     document.querySelectorAll("#qseg button").forEach(b=>b.onclick=()=>{ui.quarter=b.dataset.q; render();});
     document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{
+      ui.pick = ui.pick.filter(id=>findPlayer(id));
       const k=b.dataset.p, i=ui.pick.indexOf(k);
       if(i>=0) ui.pick.splice(i,1); else if(ui.pick.length<5) ui.pick.push(k); else toast("5 players already selected");
       render();
     });
-    $("#go").onclick = ()=>{ g.quarter=ui.quarter; g.lineup=ui.pick.slice(); save(); go("rebound"); };
+    $("#go").onclick = ()=>{ g.quarter=ui.quarter; g.lineup=ui.pick.map(id=>snap(findPlayer(id))); save(); go("rebound"); };
   },
   rebound(g){
     document.querySelectorAll("[data-reb]").forEach(b=>b.onclick=()=>go("grade",{rebType:b.dataset.reb, grades:{}}));
-    $("#sub").onclick = ()=> go("lineup",{pick:g.lineup.slice(), quarter:g.quarter, after:"sub"});
+    $("#sub").onclick = ()=> go("lineup",{pick:g.lineup.map(x=>x.id).filter(id=>findPlayer(id)), quarter:g.quarter, after:"sub"});
     $("#endq").onclick = ()=> go("qreport");
     $("#undo").onclick = ()=>{ if(!g.events.length) return; if(confirm("Remove the last rebound?")){ g.events.pop(); save(); toast("Last rebound removed"); render(); } };
   },
@@ -358,12 +407,12 @@ const bind = {
       ui.grades[k] = ui.grades[k]===v ? undefined : v; render();
     });
     const commit = ()=>{
-      g.events.push({q:g.quarter, type:ui.rebType, t:Date.now(), players:g.lineup.map(k=>{const [n,...rest]=k.split("|");return {n:+n, name:rest.join("|"), g:ui.grades[k]||null};})});
+      g.events.push({q:g.quarter, type:ui.rebType, t:Date.now(), players:g.lineup.map(x=>({...live(x), g:ui.grades[x.id]||null}))});
       save();
     };
     $("#cancel").onclick = ()=> go("rebound");
     $("#next").onclick = ()=>{ commit(); toast("Saved"); go("rebound"); };
-    $("#saveSub").onclick = ()=>{ commit(); go("lineup",{pick:g.lineup.slice(), quarter:g.quarter, after:"sub"}); };
+    $("#saveSub").onclick = ()=>{ commit(); go("lineup",{pick:g.lineup.map(x=>x.id).filter(id=>findPlayer(id)), quarter:g.quarter, after:"sub"}); };
     $("#saveEnd").onclick = ()=>{ commit(); go("qreport"); };
   },
   qreport(g){
@@ -388,14 +437,28 @@ const bind = {
     $("#csvall") && ($("#csvall").onclick = ()=> downloadCSV(S.games));
   },
   roster(){
-    document.querySelectorAll("[data-rt]").forEach(b=>b.onclick=()=>{ui.rosterTeam=b.dataset.rt; render();});
-    $("#rsave").onclick = ()=>{
-      const list = $("#rtext").value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{
-        const parts = l.split(/\s*[,\t]\s*/); const n = parseInt(parts[0],10);
-        return isNaN(n) ? null : {n, name:(parts[1]||"").trim(), pos:(parts[2]||"").trim()};
-      }).filter(p=>p && p.name);
-      S.rosters[ui.rosterTeam] = list; save(); toast(`${list.length} players saved`); render();
-    };
+    const team = ()=> S.rosters[ui.rosterTeam];
+    document.querySelectorAll("[data-rt]").forEach(b=>b.onclick=()=>{ui.rosterTeam=b.dataset.rt; ui.editId=null; render();});
+    $("#padd") && ($("#padd").onclick = ()=>{ ui.editId="new"; render(); $("#fnum").focus(); });
+    document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{ ui.editId=b.dataset.edit; render(); });
+    document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{
+      const p = team().find(x=>x.id===b.dataset.rm); if(!p) return;
+      if(!confirm(`Remove #${p.n} ${p.name} from the ${ui.rosterTeam} roster?\n\nTheir stats in past games will be kept.`)) return;
+      S.rosters[ui.rosterTeam] = team().filter(x=>x.id!==p.id); save(); toast(`Removed ${p.name}`); render();
+    });
+    if($("#pform")){
+      $("#fcancel").onclick = ()=>{ ui.editId=null; render(); };
+      $("#fsave").onclick = ()=>{
+        const n = parseInt($("#fnum").value,10), name = $("#fname").value.trim().replace(/\s+/g," "), pos = $("#fpos").value;
+        if(isNaN(n) || n<0 || n>99) return toast("Enter a number from 0 to 99");
+        if(!name) return toast("Enter the player's name");
+        const dup = team().find(x=>x.n===n && x.id!==ui.editId);
+        if(dup) return toast(`#${n} is already ${dup.name}`);
+        if(ui.editId==="new"){ team().push({id:uid(), n, name, pos}); toast(`Added #${n} ${name}`); }
+        else { const p = team().find(x=>x.id===ui.editId); if(p){ p.n=n; p.name=name; p.pos=pos; } toast("Saved"); }
+        ui.editId=null; save(); render();
+      };
+    }
     $("#raddteam").onclick = ()=>{ const n = prompt("Team name (e.g. Freshmen)"); if(n && !S.rosters[n]){ S.rosters[n]=[]; ui.rosterTeam=n; save(); render(); } };
     $("#rdelteam").onclick = ()=>{ if(Object.keys(S.rosters).length<2) return toast("Keep at least one team"); if(confirm(`Delete the ${ui.rosterTeam} roster? Past games stay.`)){ delete S.rosters[ui.rosterTeam]; ui.rosterTeam=null; save(); render(); } };
   }
@@ -418,11 +481,11 @@ function downloadXLSX(g){
   const tabs = [["Q1","Q1"],["Q2","Q2"],["Q3","Q3"],["Q4","Q4"]];
   if(hasOT) tabs.push(["OT","OT"]);
   tabs.push(["H1","1st Half"],["H2", hasOT?"2nd Half (incl OT)":"2nd Half"],["game","Full Game"]);
-  const head = ["#","Player","Chances","Box Out","Out of Position","Walk Away","Ungraded","Box Out %","Off Chances","Off Box Outs","Def Chances","Def Box Outs"];
+  const head = ["#","Player","Pos","Chances","Box Out","Out of Position","Walk Away","Ungraded","Box Out %","Off Chances","Off Box Outs","Def Chances","Def Box Outs"];
   const wb = XLSX.utils.book_new();
   for(const [scope,name] of tabs){
     const all = compute(g.events, scope, "all"), off = compute(g.events, scope, "O"), def = compute(g.events, scope, "D");
-    const find = (res,r)=> res.rows.find(x=>x.n===r.n && x.name===r.name) || {ch:0,box:0};
+    const find = (res,r)=> res.rows.find(x=>x.key===r.key) || {ch:0,box:0};
     const pv = r => { const gr=r.box+r.oop+r.walk; return gr ? r.box/gr : ""; };
     const aoa = [
       [`${g.team} vs ${g.opp||"Opponent"} — ${name}`],
@@ -432,15 +495,15 @@ function downloadXLSX(g){
       head
     ];
     for(const r of all.rows){ const o=find(off,r), d=find(def,r);
-      aoa.push([r.n, r.name, r.ch, r.box, r.oop, r.walk, r.none, pv(r), o.ch, o.box, d.ch, d.box]); }
+      aoa.push([r.n, r.name, r.pos, r.ch, r.box, r.oop, r.walk, r.none, pv(r), o.ch, o.box, d.ch, d.box]); }
     const t = all.team;
-    aoa.push(["","Team Totals", t.ch, t.box, t.oop, t.walk, t.none, pv(t), off.team.ch, off.team.box, def.team.ch, def.team.box]);
+    aoa.push(["","Team Totals","", t.ch, t.box, t.oop, t.walk, t.none, pv(t), off.team.ch, off.team.box, def.team.ch, def.team.box]);
     if(!all.team.reb) aoa.push([],["No rebounds recorded for this period."]);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     const first = 5, last = 5 + all.rows.length; // 0-based data rows incl. totals
-    for(let R=first; R<=last; R++){ const c = ws[XLSX.utils.encode_cell({r:R,c:7})]; if(c && c.t==="n") c.z = "0%"; }
-    ws["!cols"] = [{wch:5},{wch:22},{wch:9},{wch:9},{wch:15},{wch:11},{wch:10},{wch:10},{wch:12},{wch:13},{wch:12},{wch:13}];
-    ws["!merges"] = [{s:{r:0,c:0},e:{r:0,c:7}}];
+    for(let R=first; R<=last; R++){ const c = ws[XLSX.utils.encode_cell({r:R,c:8})]; if(c && c.t==="n") c.z = "0%"; }
+    ws["!cols"] = [{wch:5},{wch:22},{wch:6},{wch:9},{wch:9},{wch:15},{wch:11},{wch:10},{wch:10},{wch:12},{wch:13},{wch:12},{wch:13}];
+    ws["!merges"] = [{s:{r:0,c:0},e:{r:0,c:8}}];
     XLSX.utils.book_append_sheet(wb, ws, name.slice(0,31));
   }
   const fname = `rebounds_${g.team}_${g.opp||"game"}_${g.date}.xlsx`.replace(/[^\w.\-]+/g,"_");
@@ -448,9 +511,9 @@ function downloadXLSX(g){
 }
 
 function downloadCSV(games){
-  const rows = [["Date","Team","Opponent","Quarter","Half","Rebound","Rebound #","Player #","Player","Grade"]];
-  for(const g of games){ g.events.forEach((e,i)=>{ for(const p of e.players){
-    rows.push([g.date,g.team,g.opp,e.q,(e.q==="Q1"||e.q==="Q2")?"1st":"2nd",e.type==="O"?"Offensive":"Defensive",i+1,p.n,p.name,p.g?GRADES[p.g]:""]);
+  const rows = [["Date","Team","Opponent","Quarter","Half","Rebound","Rebound #","Player #","Player","Position","Grade"]];
+  for(const g of games){ g.events.forEach((e,i)=>{ for(const raw of e.players){ const p = {...live(raw), g:raw.g};
+    rows.push([g.date,g.team,g.opp,e.q,(e.q==="Q1"||e.q==="Q2")?"1st":"2nd",e.type==="O"?"Offensive":"Defensive",i+1,p.n,p.name,p.pos,p.g?GRADES[p.g]:""]);
   }}); }
   const csv = rows.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
