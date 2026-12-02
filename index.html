@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14213d">
+<title>MN Rebound Tracker</title>
+<style>
+:root{
+  --bg:#0f1626; --panel:#18223a; --panel2:#202c49; --line:#2e3b5c;
+  --text:#eef2fa; --muted:#9aa6c2; --accent:#f2a531;
+  --off:#e8742c; --def:#2f8fe0;
+  --good:#2fb46b; --warn:#e3b42b; --bad:#dd4b4b;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.wrap{max-width:820px;margin:0 auto;padding:12px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0 12px;border-bottom:1px solid var(--line);margin-bottom:14px}
+header h1{font-size:18px;margin:0;letter-spacing:.3px}
+header .sub{font-size:13px;color:var(--muted)}
+h2{font-size:17px;margin:18px 0 10px}
+.muted{color:var(--muted)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-weight:600;font-size:15px}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--accent);color:#1b1300;border-color:var(--accent)}
+.btn.ghost{background:transparent}
+.btn.danger{background:transparent;border-color:var(--bad);color:#ff8a8a}
+.btn.block{width:100%}
+.btn.small{padding:8px 12px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.4}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px;flex-wrap:wrap}
+.seg button{flex:1;min-width:52px;padding:12px 8px;border-radius:9px;background:transparent;font-weight:700}
+.seg button.on{background:var(--accent);color:#1b1300}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pl{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:12px;text-align:left;display:flex;gap:10px;align-items:center;min-height:62px}
+.pl .num{font-size:22px;font-weight:800;min-width:36px;text-align:center}
+.pl .nm{font-size:14px;line-height:1.2}
+.pl .pos{font-size:12px;color:var(--muted)}
+.pl.on{border-color:var(--accent);background:#2b2a22}
+.pl.on .num{color:var(--accent)}
+.status{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.big{display:grid;grid-template-columns:1fr;gap:14px;margin:12px 0}
+@media(min-width:620px){.big{grid-template-columns:1fr 1fr}}
+.bigbtn{border-radius:20px;min-height:180px;font-size:30px;font-weight:800;letter-spacing:.5px;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.bigbtn small{font-size:14px;font-weight:600;opacity:.9}
+.bigbtn.off{background:var(--off)}
+.bigbtn.def{background:var(--def)}
+.floor{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.grade{display:grid;gap:10px}
+.gp{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.gp .top{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+.gp .top b{font-size:18px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opt{padding:14px 4px;border-radius:10px;background:var(--panel2);border:2px solid var(--line);font-weight:700;font-size:14px}
+.opt.box.on{background:var(--good);border-color:var(--good);color:#04190d}
+.opt.oop.on{background:var(--warn);border-color:var(--warn);color:#231a00}
+.opt.walk.on{background:var(--bad);border-color:var(--bad);color:#fff}
+.actions{display:grid;gap:10px;margin-top:16px}
+.actions2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tag{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.tag.O{background:var(--off);color:#fff}.tag.D{background:var(--def);color:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}
+@media(max-width:520px){table{font-size:13px}th{font-size:10px}.full{display:none}}
+@media(min-width:521px){.short{display:none}}
+th,td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+tr.tot td{font-weight:800;border-top:2px solid var(--line)}
+.tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 8px}
+.pct{font-weight:800}
+.pct.g{color:var(--good)}.pct.w{color:var(--warn)}.pct.b{color:var(--bad)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.kpi .v{font-size:22px;font-weight:800}
+.kpi .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.list .item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+.list .item:last-child{border-bottom:0}
+label.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:12px;font:inherit;font-size:16px}
+textarea{min-height:220px;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.log .item{font-size:13px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast.show{opacity:1}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== Default rosters (edit in the app under "Roster") ===== */
+const DEFAULT_ROSTERS = {
+  "Varsity": [
+    [1,"Trelly Akins","F"],[2,"Jaden Albert","G"],[3,"Carson Coffman","G/F"],[4,"Austin Sanny","G"],
+    [5,"Kyle Simpson","G"],[10,"Justin Carter","G"],[11,"Aiden Smith","F"],[12,"Avery Tyler Jr.","G"],
+    [13,"Kelvis Kekesi","F"],[15,"Carter Billerbeck","G/F"],[20,"Alex Hamiliton","G"],[23,"DJ Curry","G/F"],
+    [32,"Ryan Dyas","P"],[33,"Jack Chambers","F"]
+  ],
+  "JV": [
+    [2,"Diamond Duckings","G"],[4,"AJ Tanner","G"],[10,"TJ Shannon","G"],[11,"Avery Tyler Jr.","G"],
+    [13,"Kelvis Kelesi","F"],[15,"Carter Billerbeck","G"],[20,"Paxton Carahan","G"],[23,"Jack Johnson","F"],
+    [34,"Ryan Dyas","C"],[35,"John Coffey","F"]
+  ],
+  "Reserve": [
+    [2,"Max Miller","G"],[3,"Micah Rinadli","F"],[10,"Darren Damper","G"],[11,"Isaac Medina","G"],
+    [15,"Mich Marin","G/F"],[20,"Sam Sanow","G"],[23,"Easton Lewis","G/F"],[25,"Elliot Wissink","G/F"],
+    [30,"Manu Marin","G"],[33,"Nick Slaughter","F"],[35,"Grant Schwartz","F"],[43,"Carl Balvanz","F"]
+  ]
+};
+
+const KEY = "mn-rebound-tracker-v1";
+const QUARTERS = ["Q1","Q2","Q3","Q4","OT"];
+const GRADES = {box:"Box Out", oop:"Out of Pos", walk:"Walk Away"};
+
+/* ===== State ===== */
+let S = load();
+let ui = {screen:"home", pick:[], quarter:"Q1", grades:{}, rebType:null, reportScope:"game", reportType:"all", reportGameId:null, after:null, rosterTeam:null};
+
+function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw){ const s = JSON.parse(raw); if(s && s.rosters) return s; }
+  }catch(e){}
+  const rosters = {};
+  for(const t in DEFAULT_ROSTERS) rosters[t] = DEFAULT_ROSTERS[t].map(([n,name,pos])=>({n,name,pos}));
+  return {rosters, games:[], currentGameId:null};
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast("Could not save on this device"); } }
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),1600); }
+function game(){ return S.games.find(g=>g.id===S.currentGameId) || null; }
+function roster(g){ return (S.rosters[g.team]||[]).slice().sort((a,b)=>a.n-b.n); }
+function pkey(p){ return p.n+"|"+p.name; }
+function go(screen, extra){ Object.assign(ui, extra||{}, {screen}); render(); window.scrollTo(0,0); }
+
+/* ===== Stats ===== */
+function inScope(q, scope){
+  if(scope==="game") return true;
+  if(scope==="H1") return q==="Q1"||q==="Q2";
+  if(scope==="H2") return q==="Q3"||q==="Q4"||q==="OT";
+  return q===scope;
+}
+function compute(events, scope, type){
+  const by = {};
+  let team = {reb:0, O:0, D:0, ch:0, box:0, oop:0, walk:0, none:0};
+  for(const e of events){
+    if(!inScope(e.q, scope)) continue;
+    if(type!=="all" && e.type!==type) continue;
+    team.reb++; team[e.type]++;
+    for(const p of e.players){
+      const k = p.n+"|"+p.name;
+      const r = by[k] || (by[k] = {n:p.n, name:p.name, ch:0, box:0, oop:0, walk:0, none:0});
+      r.ch++; team.ch++;
+      const g = p.g || "none";
+      r[g]++; team[g]++;
+    }
+  }
+  const rows = Object.values(by).sort((a,b)=>a.n-b.n);
+  return {rows, team};
+}
+function shortName(n){const w=n.split(' ').filter(x=>!/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(x));return w.length>1?w[0][0]+'. '+w[w.length-1]:n;}
+function pct(r){ const graded = r.box+r.oop+r.walk; return graded ? Math.round(100*r.box/graded) : null; }
+function pctCell(r){ const v=pct(r); if(v===null) return '<span class="muted">–</span>'; const c=v>=70?"g":v>=50?"w":"b"; return `<span class="pct ${c}">${v}%</span>`; }
+
+function statsTable(events, scope, type){
+  const {rows, team} = compute(events, scope, type);
+  if(!team.reb) return `<p class="muted">No rebounds recorded for this selection.</p>`;
+  const kp = `<div class="kpis">
+    <div class="kpi"><div class="v">${team.reb}</div><div class="l">Rebounds</div></div>
+    <div class="kpi"><div class="v" style="color:var(--off)">${team.O}</div><div class="l">Off</div></div>
+    <div class="kpi"><div class="v" style="color:var(--def)">${team.D}</div><div class="l">Def</div></div>
+    <div class="kpi"><div class="v">${pctCell(team)}</div><div class="l">Box-out %</div></div></div>`;
+  const body = rows.map(r=>`<tr><td><b>#${r.n}</b> <span class="full">${esc(r.name)}</span><span class="short">${esc(shortName(r.name))}</span></td><td>${r.ch}</td><td>${r.box}</td><td>${r.oop}</td><td>${r.walk}</td><td>${pctCell(r)}</td></tr>`).join("");
+  return kp + `<div class="tbl"><table>
+    <thead><tr><th>Player</th><th>Ch</th><th>Box</th><th>OOP</th><th>Walk</th><th>Box %</th></tr></thead>
+    <tbody>${body}<tr class="tot"><td>Team</td><td>${team.ch}</td><td>${team.box}</td><td>${team.oop}</td><td>${team.walk}</td><td>${pctCell(team)}</td></tr></tbody>
+  </table></div>
+  <p class="muted" style="font-size:12px;margin-top:6px">Ch = chances (times on the floor for a rebound). Box % = box outs ÷ graded chances.${team.none?` ${team.none} chance(s) left ungraded.`:""}</p>`;
+}
+
+/* ===== Screens ===== */
+function render(){
+  const g = game();
+  const fn = {home, newgame, lineup, rebound, grade, qreport, reports, roster:rosterScreen, games:gamesScreen}[ui.screen] || home;
+  $("#app").innerHTML = fn(g);
+  bind[ui.screen] && bind[ui.screen](g);
+}
+
+function hdr(title, sub, back){
+  return `<header><div><h1>${esc(title)}</h1>${sub?`<div class="sub">${esc(sub)}</div>`:""}</div>${back?`<button class="btn small ghost" data-go="${back}">${back==="home"?"Home":"Back"}</button>`:""}</header>`;
+}
+function gameLabel(g){ return `${g.team} vs ${g.opp||"Opponent"} · ${g.date}`; }
+
+function home(){
+  const g = game();
+  return hdr("Rebound Tracker","Millard North Basketball") +
+  (g ? `<div class="card"><div class="muted" style="font-size:13px">Game in progress</div><div style="font-size:17px;font-weight:700;margin:4px 0 12px">${esc(gameLabel(g))}</div>
+      <div class="row"><button class="btn primary" id="resume">Resume tracking</button><button class="btn" data-report="${g.id}">Game report</button></div></div>` : "") +
+  `<div class="actions">
+    <button class="btn ${g?"":"primary"} block" data-go="newgame">+ New game</button>
+    <button class="btn block" data-go="games">Past games & season stats</button>
+    <button class="btn block" data-go="roster">Roster</button>
+  </div>`;
+}
+
+function newgame(){
+  const teams = Object.keys(S.rosters);
+  const today = new Date().toISOString().slice(0,10);
+  return hdr("New game","Step 1: pick the roster",`home`) + `<div class="card">
+    <label class="f">Opponent (optional)</label><input id="opp" placeholder="e.g. Creighton Prep" autocomplete="off">
+    <label class="f">Date</label><input id="date" type="date" value="${today}"></div>
+    <h2>Select roster</h2>
+    <div class="actions">${teams.map(t=>`<button class="btn block" data-team="${esc(t)}" style="padding:22px;font-size:20px">${esc(t)} <span class="muted" style="font-size:14px;font-weight:500">· ${(S.rosters[t]||[]).length} players</span></button>`).join("")}</div>`;
+}
+
+function lineup(g){
+  const r = roster(g);
+  const n = ui.pick.length;
+  return hdr(ui.after==="sub" ? "Sub / Timeout" : "Select quarter & lineup", gameLabel(g), "home") +
+  `<h2>Quarter</h2><div class="seg" id="qseg">${QUARTERS.map(q=>`<button data-q="${q}" class="${ui.quarter===q?"on":""}">${q}</button>`).join("")}</div>
+   <h2>${esc(g.team)} players on the floor <span class="muted">(${n}/5)</span></h2>
+   <div class="grid">${r.map(p=>`<button class="pl ${ui.pick.includes(pkey(p))?"on":""}" data-p="${esc(pkey(p))}"><span class="num">${p.n}</span><span><div class="nm">${esc(p.name)}</div><div class="pos">${esc(p.pos||"")}</div></span></button>`).join("")}</div>
+   <div class="actions"><button class="btn primary block" id="go" ${n===5?"":"disabled"}>${n===5?"Start tracking →":`Select ${5-n} more`}</button></div>`;
+}
+
+function floorChips(g){
+  return `<div class="floor">${g.lineup.map(k=>{const [n,name]=k.split("|");return `<span class="chip"><b>#${n}</b> ${esc(name.split(" ").filter(w=>!/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w)).slice(-1)[0])}</span>`}).join("")}</div>`;
+}
+
+function rebound(g){
+  const qEvents = g.events.filter(e=>e.q===g.quarter);
+  const o = qEvents.filter(e=>e.type==="O").length, d = qEvents.length-o;
+  const last = g.events[g.events.length-1];
+  return `<div class="status"><span class="chip" style="font-size:15px">${g.quarter}</span><span class="muted" style="font-size:13px">${esc(g.team)} vs ${esc(g.opp||"Opp")}</span><button class="btn small ghost" data-go="home">Home</button></div>
+  ${floorChips(g)}
+  <div class="big">
+    <button class="bigbtn off" data-reb="O">OFFENSIVE<br>REBOUND<small>${o} this quarter</small></button>
+    <button class="bigbtn def" data-reb="D">DEFENSIVE<br>REBOUND<small>${d} this quarter</small></button>
+  </div>
+  <div class="actions2">
+    <button class="btn" id="sub">Sub / Timeout</button>
+    <button class="btn" id="endq">End of ${g.quarter==="OT"?"OT":"quarter"}</button>
+  </div>
+  <div class="actions2" style="margin-top:10px">
+    <button class="btn small" data-report="${g.id}">Live stats</button>
+    <button class="btn small danger" id="undo" ${last?"":"disabled"}>Undo last rebound</button>
+  </div>`;
+}
+
+function grade(g){
+  const t = ui.rebType;
+  return `<div class="status"><span class="chip" style="font-size:15px">${g.quarter}</span><span class="tag ${t}">${t==="O"?"OFFENSIVE":"DEFENSIVE"} REBOUND</span><button class="btn small ghost" id="cancel">Cancel</button></div>
+  <div class="grade">${g.lineup.map(k=>{const [n,name]=k.split("|");const cur=ui.grades[k];
+    return `<div class="gp"><div class="top"><b>#${n}</b><span>${esc(name)}</span></div>
+      <div class="opts">${Object.entries(GRADES).map(([v,l])=>`<button class="opt ${v} ${cur===v?"on":""}" data-k="${esc(k)}" data-v="${v}">${l}</button>`).join("")}</div></div>`;}).join("")}
+  </div>
+  <div class="actions">
+    <button class="btn primary block" id="next" style="padding:16px">Save → Next rebound</button>
+    <div class="actions2">
+      <button class="btn" id="saveSub">Save + Sub / Timeout</button>
+      <button class="btn" id="saveEnd">Save + End of ${g.quarter==="OT"?"OT":"quarter"}</button>
+    </div>
+  </div>`;
+}
+
+function qreport(g){
+  const q = g.quarter;
+  const half = q==="Q2" ? "H1" : (q==="Q4"||q==="OT") ? "H2" : null;
+  let html = hdr(`End of ${q}`, gameLabel(g)) + `<h2>${q} report</h2>` + statsTable(g.events, q, "all");
+  if(half) html += `<h2>${half==="H1"?"1st":"2nd"} half report</h2>` + statsTable(g.events, half, "all");
+  if(q==="Q4"||q==="OT") html += `<h2>Full game</h2>` + statsTable(g.events, "game", "all");
+  const nextQ = QUARTERS[QUARTERS.indexOf(q)+1];
+  html += `<div class="actions">
+    ${nextQ?`<button class="btn primary block" id="nextq" style="padding:16px">Start ${nextQ} → select lineup</button>`:""}
+    <button class="btn block" id="finish">${q==="Q4"||q==="OT"?"Finish game":"End game early"}</button>
+  </div>`;
+  return html;
+}
+
+function reports(){
+  const g = S.games.find(x=>x.id===ui.reportGameId);
+  const season = !g;
+  const events = season ? S.games.filter(x=>x.team===ui.seasonTeam).flatMap(x=>x.events) : g.events;
+  const scopes = season ? [["game","Season"]] : [["Q1","Q1"],["Q2","Q2"],["Q3","Q3"],["Q4","Q4"],["OT","OT"],["H1","1st H"],["H2","2nd H"],["game","Game"]];
+  if(season) ui.reportScope="game";
+  const back = (!season && S.currentGameId===g.id && ui.from==="rebound") ? "rebound" : (season?"games":"games");
+  let html = hdr(season?`${ui.seasonTeam} season totals`:"Game report", season?`${S.games.filter(x=>x.team===ui.seasonTeam).length} game(s)`:gameLabel(g), back);
+  if(!season) html += `<div class="seg" id="scope">${scopes.map(([v,l])=>`<button data-s="${v}" class="${ui.reportScope===v?"on":""}">${l}</button>`).join("")}</div>`;
+  html += `<div class="seg" id="rtype" style="margin-top:8px">${[["all","All"],["D","Defensive"],["O","Offensive"]].map(([v,l])=>`<button data-t="${v}" class="${ui.reportType===v?"on":""}">${l}</button>`).join("")}</div>`;
+  html += statsTable(events, ui.reportScope, ui.reportType);
+  if(!season){
+    html += `<h2>Rebound log</h2><div class="card list log" style="padding:0">${g.events.length? g.events.slice().reverse().map((e,i)=>`<div class="item"><span><span class="tag ${e.type}">${e.type}REB</span> <b>${e.q}</b></span><span class="muted" style="text-align:right">${e.players.filter(p=>p.g).map(p=>`#${p.n} ${GRADES[p.g]}`).join(" · ")||"no grades"}</span></div>`).join("") : `<div class="item muted">None yet</div>`}</div>`;
+    html += `<div class="actions"><button class="btn block" id="csv">Download CSV</button></div>`;
+  }
+  return html;
+}
+
+function gamesScreen(){
+  const teams = [...new Set(S.games.map(g=>g.team))];
+  return hdr("Games & season","", "home") +
+  (teams.length ? `<h2>Season totals by player</h2><div class="row">${teams.map(t=>`<button class="btn" data-season="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : "") +
+  `<h2>Games</h2><div class="card list" style="padding:0">${S.games.length ? S.games.slice().reverse().map(g=>`<div class="item"><div><div style="font-weight:700">${esc(g.team)} vs ${esc(g.opp||"Opponent")}</div><div class="muted" style="font-size:13px">${esc(g.date)} · ${g.events.length} rebounds${g.id===S.currentGameId?" · in progress":""}</div></div><div class="row"><button class="btn small" data-report="${g.id}">Report</button><button class="btn small danger" data-del="${g.id}">Delete</button></div></div>`).join("") : `<div class="item muted">No games yet</div>`}</div>
+  ${S.games.length?`<div class="actions"><button class="btn block" id="csvall">Download all games (CSV)</button></div>`:""}`;
+}
+
+function rosterScreen(){
+  const teams = Object.keys(S.rosters);
+  const t = ui.rosterTeam && S.rosters[ui.rosterTeam] ? ui.rosterTeam : teams[0];
+  ui.rosterTeam = t;
+  const text = (S.rosters[t]||[]).slice().sort((a,b)=>a.n-b.n).map(p=>`${p.n}, ${p.name}, ${p.pos||""}`).join("\n");
+  return hdr("Roster","One player per line: number, name, position","home") +
+  `<div class="seg" id="rteam">${teams.map(x=>`<button data-rt="${esc(x)}" class="${x===t?"on":""}">${esc(x)}</button>`).join("")}</div>
+   <label class="f">${esc(t)} roster</label><textarea id="rtext">${esc(text)}</textarea>
+   <div class="actions"><button class="btn primary block" id="rsave">Save ${esc(t)} roster</button>
+   <div class="actions2"><button class="btn" id="raddteam">+ Add team</button><button class="btn danger" id="rdelteam">Delete team</button></div></div>`;
+}
+
+/* ===== Event binding ===== */
+const bind = {
+  home(g){
+    $("#resume") && ($("#resume").onclick = ()=> go(g.lineup?.length===5 ? "rebound" : "lineup", {pick:g.lineup||[], quarter:g.quarter||"Q1"}));
+  },
+  newgame(){
+    document.querySelectorAll("[data-team]").forEach(b=>b.onclick = ()=>{
+      const g = {id:Date.now().toString(36), team:b.dataset.team, opp:$("#opp").value.trim(), date:$("#date").value, quarter:"Q1", lineup:[], events:[]};
+      S.games.push(g); S.currentGameId=g.id; save();
+      go("lineup",{pick:[], quarter:"Q1", after:null});
+    });
+  },
+  lineup(g){
+    document.querySelectorAll("#qseg button").forEach(b=>b.onclick=()=>{ui.quarter=b.dataset.q; render();});
+    document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{
+      const k=b.dataset.p, i=ui.pick.indexOf(k);
+      if(i>=0) ui.pick.splice(i,1); else if(ui.pick.length<5) ui.pick.push(k); else toast("5 players already selected");
+      render();
+    });
+    $("#go").onclick = ()=>{ g.quarter=ui.quarter; g.lineup=ui.pick.slice(); save(); go("rebound"); };
+  },
+  rebound(g){
+    document.querySelectorAll("[data-reb]").forEach(b=>b.onclick=()=>go("grade",{rebType:b.dataset.reb, grades:{}}));
+    $("#sub").onclick = ()=> go("lineup",{pick:g.lineup.slice(), quarter:g.quarter, after:"sub"});
+    $("#endq").onclick = ()=> go("qreport");
+    $("#undo").onclick = ()=>{ if(!g.events.length) return; if(confirm("Remove the last rebound?")){ g.events.pop(); save(); toast("Last rebound removed"); render(); } };
+  },
+  grade(g){
+    document.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
+      const k=b.dataset.k, v=b.dataset.v;
+      ui.grades[k] = ui.grades[k]===v ? undefined : v; render();
+    });
+    const commit = ()=>{
+      g.events.push({q:g.quarter, type:ui.rebType, t:Date.now(), players:g.lineup.map(k=>{const [n,...rest]=k.split("|");return {n:+n, name:rest.join("|"), g:ui.grades[k]||null};})});
+      save();
+    };
+    $("#cancel").onclick = ()=> go("rebound");
+    $("#next").onclick = ()=>{ commit(); toast("Saved"); go("rebound"); };
+    $("#saveSub").onclick = ()=>{ commit(); go("lineup",{pick:g.lineup.slice(), quarter:g.quarter, after:"sub"}); };
+    $("#saveEnd").onclick = ()=>{ commit(); go("qreport"); };
+  },
+  qreport(g){
+    const nextQ = QUARTERS[QUARTERS.indexOf(g.quarter)+1];
+    $("#nextq") && ($("#nextq").onclick = ()=> go("lineup",{pick:[], quarter:nextQ, after:null}));
+    $("#finish").onclick = ()=>{ S.currentGameId=null; save(); go("reports",{reportGameId:g.id, reportScope:"game", reportType:"all", from:null}); };
+  },
+  reports(){
+    document.querySelectorAll("#scope button").forEach(b=>b.onclick=()=>{ui.reportScope=b.dataset.s; render();});
+    document.querySelectorAll("#rtype button").forEach(b=>b.onclick=()=>{ui.reportType=b.dataset.t; render();});
+    $("#csv") && ($("#csv").onclick = ()=> downloadCSV(S.games.filter(x=>x.id===ui.reportGameId)));
+  },
+  games(){
+    document.querySelectorAll("[data-season]").forEach(b=>b.onclick=()=>go("reports",{reportGameId:null, seasonTeam:b.dataset.season, reportType:"all"}));
+    document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
+      if(!confirm("Delete this game and all its rebounds?")) return;
+      S.games = S.games.filter(x=>x.id!==b.dataset.del);
+      if(S.currentGameId===b.dataset.del) S.currentGameId=null;
+      save(); render();
+    });
+    $("#csvall") && ($("#csvall").onclick = ()=> downloadCSV(S.games));
+  },
+  roster(){
+    document.querySelectorAll("[data-rt]").forEach(b=>b.onclick=()=>{ui.rosterTeam=b.dataset.rt; render();});
+    $("#rsave").onclick = ()=>{
+      const list = $("#rtext").value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{
+        const parts = l.split(/\s*[,\t]\s*/); const n = parseInt(parts[0],10);
+        return isNaN(n) ? null : {n, name:(parts[1]||"").trim(), pos:(parts[2]||"").trim()};
+      }).filter(p=>p && p.name);
+      S.rosters[ui.rosterTeam] = list; save(); toast(`${list.length} players saved`); render();
+    };
+    $("#raddteam").onclick = ()=>{ const n = prompt("Team name (e.g. Freshmen)"); if(n && !S.rosters[n]){ S.rosters[n]=[]; ui.rosterTeam=n; save(); render(); } };
+    $("#rdelteam").onclick = ()=>{ if(Object.keys(S.rosters).length<2) return toast("Keep at least one team"); if(confirm(`Delete the ${ui.rosterTeam} roster? Past games stay.`)){ delete S.rosters[ui.rosterTeam]; ui.rosterTeam=null; save(); render(); } };
+  }
+};
+
+/* Global delegated buttons */
+document.addEventListener("click", e=>{
+  const b = e.target.closest("[data-go],[data-report]");
+  if(!b) return;
+  if(b.dataset.go){
+    if(b.dataset.go==="rebound") return go("rebound");
+    return go(b.dataset.go);
+  }
+  if(b.dataset.report) go("reports",{reportGameId:b.dataset.report, reportScope:"game", reportType:"all", from:ui.screen});
+});
+
+function downloadCSV(games){
+  const rows = [["Date","Team","Opponent","Quarter","Half","Rebound","Rebound #","Player #","Player","Grade"]];
+  for(const g of games){ g.events.forEach((e,i)=>{ for(const p of e.players){
+    rows.push([g.date,g.team,g.opp,e.q,(e.q==="Q1"||e.q==="Q2")?"1st":"2nd",e.type==="O"?"Offensive":"Defensive",i+1,p.n,p.name,p.g?GRADES[p.g]:""]);
+  }}); }
+  const csv = rows.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download = games.length===1 ? `rebounds_${games[0].team}_${games[0].opp||"game"}_${games[0].date}.csv`.replace(/\s+/g,"_") : "rebounds_all_games.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+render();
+</script>
+</body>
+</html>
