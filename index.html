@@ -69,7 +69,8 @@ h2{font-size:17px;margin:18px 0 10px}
 .tag{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}
 .tag.O{background:var(--off);color:#fff}.tag.D{background:var(--def);color:#fff}
 table{width:100%;border-collapse:collapse;font-size:14px}
-@media(max-width:520px){table{font-size:13px}th{font-size:10px}.full{display:none}}
+@media(max-width:520px){table{font-size:13px}th{font-size:10px;letter-spacing:0}th,td{padding:8px 3px}.full{display:none}td:first-child{white-space:normal;line-height:1.3}td:first-child .pos-tag{margin-left:0}}
+@media(max-width:380px){table{font-size:12px}th{font-size:9px}}
 @media(min-width:521px){.short{display:none}}
 th,td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
@@ -78,7 +79,10 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
 .tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 8px}
 .pct{font-weight:800}
 .pct.g{color:var(--good)}.pct.w{color:var(--warn)}.pct.b{color:var(--bad)}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:8px;margin:10px 0}
+h3.sec{font-size:15px;margin:16px 0 8px;padding-left:10px;border-left:4px solid var(--def)}
+h3.sec.off{border-left-color:var(--off)}
+@media(max-width:520px){.kpi .v{font-size:19px}.kpi .l{font-size:10px}}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
 .kpi .v{font-size:22px;font-weight:800}
 .kpi .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
@@ -132,8 +136,13 @@ const DEFAULT_ROSTERS = {
 
 const KEY = "mn-rebound-tracker-v1";
 const QUARTERS = ["Q1","Q2","Q3","Q4","OT"];
-const GRADES = {nohit:"No Hit", noget:"No Get"};   // anything not marked = Box Out
-const GRADE_NAMES = {box:"Box Out", nohit:"No Hit", noget:"No Get"};
+// Grading per rebound type. Any player not marked with a "bad" grade gets the "good" grade.
+const GSET = {
+  D:{good:"box",    goodName:"Box Out", bad:{nohit:"No Hit",  noget:"No Get"}},
+  O:{good:"chased", goodName:"Chased",  bad:{watched:"Watched", behind:"Stood Behind"}}
+};
+const GRADE_NAMES = {box:"Box Out", nohit:"No Hit", noget:"No Get", chased:"Chased", watched:"Watched", behind:"Stood Behind"};
+function gradeOf(type, g){ const G = GSET[type]; return G.bad[g] ? g : G.good; }
 const DATA_VERSION = 2;
 
 /* ===== State ===== */
@@ -184,42 +193,56 @@ function inScope(q, scope){
   if(scope==="H2") return q==="Q3"||q==="Q4"||q==="OT";
   return q===scope;
 }
+function blank(){ return {dch:0, box:0, nohit:0, noget:0, och:0, chased:0, watched:0, behind:0}; }
 function compute(events, scope, type){
   const by = {};
-  let team = {reb:0, O:0, D:0, ch:0, box:0, nohit:0, noget:0};
+  const team = {reb:0, O:0, D:0, ...blank()};
   for(const e of events){
     if(!inScope(e.q, scope)) continue;
     if(type!=="all" && e.type!==type) continue;
     team.reb++; team[e.type]++;
+    const chKey = e.type==="D" ? "dch" : "och";
     for(const p of e.players){
       const k = p.id || (p.n+"|"+p.name);
-      const r = by[k] || (by[k] = {...live(p), key:k, ch:0, box:0, nohit:0, noget:0});
-      r.ch++; team.ch++;
-      const g = GRADES[p.g] ? p.g : "box";
-      r[g]++; team[g]++;
+      const r = by[k] || (by[k] = {...live(p), key:k, ...blank()});
+      const g = gradeOf(e.type, p.g);
+      r[chKey]++; team[chKey]++; r[g]++; team[g]++;
     }
   }
   const rows = Object.values(by).sort((a,b)=>a.n-b.n);
   return {rows, team};
 }
 function shortName(n){const w=n.split(' ').filter(x=>!/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(x));return w.length>1?w[0][0]+'. '+w[w.length-1]:n;}
-function pct(r){ return r.ch ? Math.round(100*r.box/r.ch) : null; }
-function pctCell(r){ const v=pct(r); if(v===null) return '<span class="muted">–</span>'; const c=v>=70?"g":v>=50?"w":"b"; return `<span class="pct ${c}">${v}%</span>`; }
+function boxPct(r){ return r.dch ? r.box/r.dch : null; }
+function chasePct(r){ return r.och ? r.chased/r.och : null; }
+function pctCell(x){ const v = x===null ? null : Math.round(100*x); if(v===null) return '<span class="muted">–</span>'; const c=v>=70?"g":v>=50?"w":"b"; return `<span class="pct ${c}">${v}%</span>`; }
 
 function statsTable(events, scope, type){
   const {rows, team} = compute(events, scope, type);
   if(!team.reb) return `<p class="muted">No rebounds recorded for this selection.</p>`;
-  const kp = `<div class="kpis">
-    <div class="kpi"><div class="v">${team.reb}</div><div class="l">Rebounds</div></div>
-    <div class="kpi"><div class="v" style="color:var(--off)">${team.O}</div><div class="l">Off</div></div>
-    <div class="kpi"><div class="v" style="color:var(--def)">${team.D}</div><div class="l">Def</div></div>
-    <div class="kpi"><div class="v">${pctCell(team)}</div><div class="l">Box-out %</div></div></div>`;
-  const body = rows.map(r=>`<tr><td><b>#${r.n}</b> <span class="full">${esc(r.name)}</span><span class="short">${esc(shortName(r.name))}</span>${r.pos?` <span class="pos-tag">${esc(r.pos)}</span>`:""}</td><td>${r.ch}</td><td class="gbox">${r.box}</td><td class="gbad">${r.nohit}</td><td class="gbad">${r.noget}</td><td>${pctCell(r)}</td></tr>`).join("");
-  return kp + `<div class="tbl"><table>
-    <thead><tr><th>Player</th><th>Ch</th><th>Box</th><th>No Hit</th><th>No Get</th><th>Box %</th></tr></thead>
-    <tbody>${body}<tr class="tot"><td>Team</td><td>${team.ch}</td><td class="gbox">${team.box}</td><td class="gbad">${team.nohit}</td><td class="gbad">${team.noget}</td><td>${pctCell(team)}</td></tr></tbody>
-  </table></div>
-  <p class="muted" style="font-size:12px;margin-top:6px">Ch = chances (times on the floor for a rebound). Box % = box outs ÷ chances. A player not marked No Hit or No Get counts as a Box Out.</p>`;
+  const showD = type!=="O", showO = type!=="D";
+  const k = (v,l,c)=>`<div class="kpi"><div class="v"${c?` style="color:${c}"`:""}>${v}</div><div class="l">${l}</div></div>`;
+  let kp = `<div class="kpis">` + (type==="all"?k(team.reb,"Rebounds"):"")
+    + (showD? k(team.D,"Def reb","var(--def)") + k(pctCell(boxPct(team)),"Box-out %") : "")
+    + (showO? k(team.O,"Off reb","var(--off)") + k(pctCell(chasePct(team)),"Chase %") : "") + `</div>`;
+  const who = r=>`<td><b>#${r.n}</b> <span class="full">${esc(r.name)}</span><span class="short">${esc(lastName(r.name))}</span>${r.pos?` <span class="pos-tag">${esc(r.pos)}</span>`:""}</td>`;
+  let html = kp;
+  if(showD){
+    const dr = rows.filter(r=>r.dch);
+    html += `<h3 class="sec def">Defensive rebounds <span class="muted">(${team.D})</span></h3>` + (team.D ? `<div class="tbl"><table>
+      <thead><tr><th>Player</th><th>Ch</th><th><span class="full">Box Out</span><span class="short">Box</span></th><th><span class="full">No Hit</span><span class="short">NoHit</span></th><th><span class="full">No Get</span><span class="short">NoGet</span></th><th><span class="full">Box %</span><span class="short">%</span></th></tr></thead>
+      <tbody>${dr.map(r=>`<tr>${who(r)}<td>${r.dch}</td><td class="gbox">${r.box}</td><td class="gbad">${r.nohit}</td><td class="gbad">${r.noget}</td><td>${pctCell(boxPct(r))}</td></tr>`).join("")}
+      <tr class="tot"><td>Team</td><td>${team.dch}</td><td class="gbox">${team.box}</td><td class="gbad">${team.nohit}</td><td class="gbad">${team.noget}</td><td>${pctCell(boxPct(team))}</td></tr></tbody></table></div>` : `<p class="muted">None.</p>`);
+  }
+  if(showO){
+    const or = rows.filter(r=>r.och);
+    html += `<h3 class="sec off">Offensive rebounds <span class="muted">(${team.O})</span></h3>` + (team.O ? `<div class="tbl"><table>
+      <thead><tr><th>Player</th><th>Ch</th><th><span class="full">Chased</span><span class="short">Chase</span></th><th><span class="full">Watched</span><span class="short">Watch</span></th><th><span class="full">Stood Behind</span><span class="short">Behind</span></th><th><span class="full">Chase %</span><span class="short">%</span></th></tr></thead>
+      <tbody>${or.map(r=>`<tr>${who(r)}<td>${r.och}</td><td class="gbox">${r.chased}</td><td class="gbad">${r.watched}</td><td class="gbad">${r.behind}</td><td>${pctCell(chasePct(r))}</td></tr>`).join("")}
+      <tr class="tot"><td>Team</td><td>${team.och}</td><td class="gbox">${team.chased}</td><td class="gbad">${team.watched}</td><td class="gbad">${team.behind}</td><td>${pctCell(chasePct(team))}</td></tr></tbody></table></div>` : `<p class="muted">None.</p>`);
+  }
+  html += `<p class="muted" style="font-size:12px;margin-top:6px">Ch = chances (on the floor for that rebound). Defense: anyone not marked No Hit / No Get = Box Out. Offense: anyone not marked Watched / Stood Behind = Chased.</p>`;
+  return html;
 }
 
 /* ===== Screens ===== */
@@ -295,9 +318,9 @@ function rebound(g){
 function grade(g){
   const t = ui.rebType;
   return `<div class="status"><span class="chip" style="font-size:15px">${g.quarter}</span><span class="tag ${t}">${t==="O"?"OFFENSIVE":"DEFENSIVE"} REBOUND</span><button class="btn small ghost" id="cancel">Cancel</button></div>
-  <div class="grade">${g.lineup.map(x=>{const p=live(x);const cur=ui.grades[p.id];
-    return `<div class="gp ${cur?"isbad":""}"><div class="top"><b>#${p.n}</b><span>${esc(p.name)}</span>${p.pos?`<span class="pos-tag">${esc(p.pos)}</span>`:""}<span class="state ${cur?"bad":"box"}">${cur?GRADES[cur]:"Box Out"}</span></div>
-      <div class="opts">${Object.entries(GRADES).map(([v,l])=>`<button class="opt ${v} ${cur===v?"on":""}" data-k="${esc(p.id)}" data-v="${v}">${l}</button>`).join("")}</div></div>`;}).join("")}
+  <div class="grade">${g.lineup.map(x=>{const p=live(x);const cur=ui.grades[p.id], G=GSET[t];
+    return `<div class="gp ${cur?"isbad":""}"><div class="top"><b>#${p.n}</b><span>${esc(p.name)}</span>${p.pos?`<span class="pos-tag">${esc(p.pos)}</span>`:""}<span class="state ${cur?"bad":"box"}">${cur?G.bad[cur]:G.goodName}</span></div>
+      <div class="opts">${Object.entries(G.bad).map(([v,l])=>`<button class="opt ${v} ${cur===v?"on":""}" data-k="${esc(p.id)}" data-v="${v}">${l}</button>`).join("")}</div></div>`;}).join("")}
   </div>
   <div class="actions">
     <button class="btn primary block" id="next" style="padding:16px">Save → Next rebound</button>
@@ -334,7 +357,7 @@ function reports(){
   html += `<div class="seg" id="rtype" style="margin-top:8px">${[["all","All"],["D","Defensive"],["O","Offensive"]].map(([v,l])=>`<button data-t="${v}" class="${ui.reportType===v?"on":""}">${l}</button>`).join("")}</div>`;
   html += statsTable(events, ui.reportScope, ui.reportType);
   if(!season){
-    html += `<h2>Rebound log</h2><div class="card list log" style="padding:0">${g.events.length? g.events.slice().reverse().map((e,i)=>`<div class="item"><span><span class="tag ${e.type}">${e.type}REB</span> <b>${e.q}</b></span><span class="muted" style="text-align:right">${e.players.filter(p=>GRADES[p.g]).map(p=>`#${live(p).n} ${GRADES[p.g]}`).join(" · ")||"all boxed out"}</span></div>`).join("") : `<div class="item muted">None yet</div>`}</div>`;
+    html += `<h2>Rebound log</h2><div class="card list log" style="padding:0">${g.events.length? g.events.slice().reverse().map((e,i)=>`<div class="item"><span><span class="tag ${e.type}">${e.type}REB</span> <b>${e.q}</b></span><span class="muted" style="text-align:right">${e.players.filter(p=>GSET[e.type].bad[p.g]).map(p=>`#${live(p).n} ${GRADE_NAMES[p.g]}`).join(" · ")||(e.type==="O"?"all chased":"all boxed out")}</span></div>`).join("") : `<div class="item muted">None yet</div>`}</div>`;
     html += `<div class="actions2" style="margin-top:16px"><button class="btn primary" id="xlsx">Download Excel</button><button class="btn" id="csv">Download CSV</button></div>`;
   }
   return html;
@@ -414,7 +437,7 @@ const bind = {
       ui.grades[k] = ui.grades[k]===v ? undefined : v; render();
     });
     const commit = ()=>{
-      g.events.push({q:g.quarter, type:ui.rebType, t:Date.now(), players:g.lineup.map(x=>({...live(x), g:ui.grades[x.id]||"box"}))});
+      g.events.push({q:g.quarter, type:ui.rebType, t:Date.now(), players:g.lineup.map(x=>({...live(x), g:ui.grades[x.id]||GSET[ui.rebType].good}))});
       save();
     };
     $("#cancel").onclick = ()=> go("rebound");
@@ -488,29 +511,26 @@ function downloadXLSX(g){
   const tabs = [["Q1","Q1"],["Q2","Q2"],["Q3","Q3"],["Q4","Q4"]];
   if(hasOT) tabs.push(["OT","OT"]);
   tabs.push(["H1","1st Half"],["H2", hasOT?"2nd Half (incl OT)":"2nd Half"],["game","Full Game"]);
-  const head = ["#","Player","Pos","Chances","Box Out","No Hit","No Get","Box Out %","Off Chances","Off Box Outs","Def Chances","Def Box Outs"];
+  const head = ["#","Player","Pos","Def Chances","Box Out","No Hit","No Get","Box Out %","Off Chances","Chased","Watched","Stood Behind","Chase %"];
   const wb = XLSX.utils.book_new();
+  const fr = x => x===null ? "" : x;
   for(const [scope,name] of tabs){
-    const all = compute(g.events, scope, "all"), off = compute(g.events, scope, "O"), def = compute(g.events, scope, "D");
-    const find = (res,r)=> res.rows.find(x=>x.key===r.key) || {ch:0,box:0};
-    const pv = r => r.ch ? r.box/r.ch : "";
+    const {rows, team:t} = compute(g.events, scope, "all");
     const aoa = [
       [`${g.team} vs ${g.opp||"Opponent"} — ${name}`],
       [`Date: ${g.date}`],
-      [`Rebounds: ${all.team.reb}`, `Offensive: ${all.team.O}`, `Defensive: ${all.team.D}`],
+      [`Rebounds: ${t.reb}`, `Defensive: ${t.D}`, `Offensive: ${t.O}`],
       [],
+      ["","","","DEFENSIVE","","","","","OFFENSIVE"],
       head
     ];
-    for(const r of all.rows){ const o=find(off,r), d=find(def,r);
-      aoa.push([r.n, r.name, r.pos, r.ch, r.box, r.nohit, r.noget, pv(r), o.ch, o.box, d.ch, d.box]); }
-    const t = all.team;
-    aoa.push(["","Team Totals","", t.ch, t.box, t.nohit, t.noget, pv(t), off.team.ch, off.team.box, def.team.ch, def.team.box]);
-    if(!all.team.reb) aoa.push([],["No rebounds recorded for this period."]);
+    for(const r of rows) aoa.push([r.n, r.name, r.pos, r.dch, r.box, r.nohit, r.noget, fr(boxPct(r)), r.och, r.chased, r.watched, r.behind, fr(chasePct(r))]);
+    aoa.push(["","Team Totals","", t.dch, t.box, t.nohit, t.noget, fr(boxPct(t)), t.och, t.chased, t.watched, t.behind, fr(chasePct(t))]);
+    if(!t.reb) aoa.push([],["No rebounds recorded for this period."]);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    const first = 5, last = 5 + all.rows.length; // 0-based data rows incl. totals
-    for(let R=first; R<=last; R++){ const c = ws[XLSX.utils.encode_cell({r:R,c:7})]; if(c && c.t==="n") c.z = "0%"; }
-    ws["!cols"] = [{wch:5},{wch:22},{wch:6},{wch:9},{wch:9},{wch:8},{wch:8},{wch:10},{wch:12},{wch:13},{wch:12},{wch:13}];
-    ws["!merges"] = [{s:{r:0,c:0},e:{r:0,c:7}}];
+    for(let R=6; R<=6+rows.length; R++) for(const C of [7,12]){ const c = ws[XLSX.utils.encode_cell({r:R,c:C})]; if(c && c.t==="n") c.z = "0%"; }
+    ws["!cols"] = [{wch:5},{wch:22},{wch:6},{wch:11},{wch:9},{wch:8},{wch:8},{wch:10},{wch:11},{wch:8},{wch:9},{wch:13},{wch:9}];
+    ws["!merges"] = [{s:{r:0,c:0},e:{r:0,c:12}},{s:{r:4,c:3},e:{r:4,c:7}},{s:{r:4,c:8},e:{r:4,c:12}}];
     XLSX.utils.book_append_sheet(wb, ws, name.slice(0,31));
   }
   const fname = `rebounds_${g.team}_${g.opp||"game"}_${g.date}.xlsx`.replace(/[^\w.\-]+/g,"_");
@@ -518,9 +538,9 @@ function downloadXLSX(g){
 }
 
 function downloadCSV(games){
-  const rows = [["Date","Team","Opponent","Quarter","Half","Rebound","Rebound #","Player #","Player","Position","Grade"]];
+  const rows = [["Date","Team","Opponent","Quarter","Half","Rebound","Rebound #","Player #","Player","Position","Grade","Defensive Grade","Offensive Grade"]];
   for(const g of games){ g.events.forEach((e,i)=>{ for(const raw of e.players){ const p = {...live(raw), g:raw.g};
-    rows.push([g.date,g.team,g.opp,e.q,(e.q==="Q1"||e.q==="Q2")?"1st":"2nd",e.type==="O"?"Offensive":"Defensive",i+1,p.n,p.name,p.pos,GRADES[p.g]||"Box Out"]);
+    rows.push([g.date,g.team,g.opp,e.q,(e.q==="Q1"||e.q==="Q2")?"1st":"2nd",e.type==="O"?"Offensive":"Defensive",i+1,p.n,p.name,p.pos,...(()=>{const n=GRADE_NAMES[gradeOf(e.type,p.g)];return [n, e.type==="D"?n:"", e.type==="O"?n:""];})()]);
   }}); }
   const csv = rows.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
